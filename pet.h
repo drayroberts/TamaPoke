@@ -76,6 +76,11 @@ bool regionAvailable(uint8_t r);
 // lookup rather than a judgement.
 uint8_t regionOfDex(int16_t d);
 
+// Can an egg be asked for this Pokedex number? One answer, shared by the number
+// pad (which says why not) and Pet::pickEgg() (which refuses).
+enum : uint8_t { EGGPICK_OK = 0, EGGPICK_NONE, EGGPICK_NOHATCH, EGGPICK_NOART, EGGPICK_NOPACK };
+uint8_t eggPickCheck(int16_t dex);
+
 // The next region the player can actually choose, skipping any whose sprite
 // pack is missing. The egg pill cycles with this rather than (region + 1) %
 // REGION_COUNT, which would land on a locked region and silently do nothing.
@@ -216,6 +221,17 @@ public:
   // toggling would be a re-roll button.
   int16_t eggByRegion[REGION_COUNT] = { 0 };
   void setRegion(uint8_t r);
+  // The species the player asked this egg for by Pokedex number, 0 = leave it to
+  // the roll. It sits BESIDE eggTarget rather than overwriting it, so going back
+  // to random returns the same hidden creature (no re-roll to farm) and the
+  // rarity setRegion() preserves is still the one that was actually granted.
+  int16_t eggPick = 0;
+  // Picks the species, or 0 for random. False, and changes nothing, if the
+  // number is not one an egg may hold -- see eggPickCheck().
+  bool pickEgg(int16_t dex);
+  // Set while the number pad is up: an untouched egg hatches by itself at three
+  // minutes, which would otherwise land mid-typing with the wrong creature.
+  bool eggHold = false;
   const char *regionName() const { return REGIONS[region % REGION_COUNT].name; }
   // How much of one region's dex is filled in, for the Pokedex header.
   uint16_t registeredCountIn(uint16_t lo, uint16_t hi) const {
@@ -338,7 +354,7 @@ public:
   void declineFarewell() { farDeclinedAge = ageMinutes + 1440; } // re-ofrece dentro de 1 dia
   // primera partida: el jugador elige inicial (Bulbasaur/Charmander/Squirtle)
   bool awaitingStarter() const { return starterPick; }
-  void chooseStarter(int16_t dex) { eggTarget = dex; starterPick = false; save(); }
+  void chooseStarter(int16_t dex) { eggTarget = dex; eggPick = 0; starterPick = false; save(); }
   void factoryReset() { prefs.clear(); }  // borra la NVS (test: comando serie WIPE)
   void dbgRunawayReady() { fullness = joy = energy = hygiene = 0; neglectTicks = RUNAWAY_TICKS; }  // test
   // test: force what the egg holds and hatch it now (serial command EGG).
@@ -347,6 +363,7 @@ public:
   void dbgHatchAs(int16_t dex, bool wantShiny) {
     if (dex < 1 || dex > DEX_COUNT) return;
     eggTarget = dex;
+    eggPick = 0;
     eggShiny = wantShiny;
     starterPick = false;
     speciesId = -1;
@@ -376,7 +393,7 @@ public:
   // What the waiting egg would hatch into. Hidden from the PLAYER, not from the
   // code: the serial console already simulates rolls, and the region tests have
   // to see which creature a switch landed on.
-  int16_t eggPeek() const { return eggTarget; }
+  int16_t eggPeek() const { return eggPick ? eggPick : eggTarget; }
   int16_t rollInRegion(uint8_t r, uint8_t tier);
   // Which of EEVEE's branches this player can actually be handed right now.
   // THE single answer: evolve() picks from it and lineHasUnregistered() asks it

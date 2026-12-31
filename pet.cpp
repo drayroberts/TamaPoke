@@ -67,6 +67,7 @@ void Pet::newEgg() {
   speciesId = -1;
   prevSpeciesId = -1;
   for (int i = 0; i < REGION_COUNT; i++) eggByRegion[i] = 0;
+  eggPick = 0;                  // a choice is for one egg, never the next
   eggTarget = pickEggSpecies();  // especie oculta segun rareza y pokedex
   eggByRegion[region % REGION_COUNT] = eggTarget;
   starterPick = (registeredCount() == 0);  // primera partida: el jugador elige inicial
@@ -170,7 +171,7 @@ void Pet::tick() {
   if (!frozen) ageMinutes++;   // a revived companion does not age
 
   if (isEgg()) {
-    if (ageMinutes >= 3) hatch();  // si no lo tocas, eclosiona solo a los 3 min
+    if (ageMinutes >= 3 && !eggHold) hatch();  // si no lo tocas, eclosiona solo a los 3 min
     return;
   }
 
@@ -255,6 +256,7 @@ void Pet::reviveFrom(const PartyMon &m) {
   speciesId = m.dex;
   prevSpeciesId = -1;
   eggTaps = 0;
+  eggPick = 0;
   starterPick = false;
   shiny = m.shiny != 0;
   ivAtk = m.ivAtk; ivDef = m.ivDef; ivSpe = m.ivSpe; ivHp = m.ivHp;
@@ -496,6 +498,9 @@ void Pet::setRegion(uint8_t r) {
   if (r == region) return;
   uint8_t old = region;
   region = r;
+  // Aiming the egg at a region is asking for that region's creature, so it
+  // drops a species picked by number rather than being silently ignored.
+  eggPick = 0;
   if (isEgg() && eggTarget >= 1) {
     if (old < REGION_COUNT) eggByRegion[old] = eggTarget;
     int16_t known = eggByRegion[r];
@@ -503,6 +508,26 @@ void Pet::setRegion(uint8_t r) {
     eggByRegion[r] = eggTarget;
   }
   save();
+}
+
+uint8_t eggPickCheck(int16_t dex) {
+  if (dex < 1 || dex > DEX_COUNT) return EGGPICK_NONE;
+  // Anything another creature evolves into has to be raised.
+  // The table's own tier decides, so the second branch of a split line (GALLADE,
+  // SLOWKING...) CAN be asked for: DexEntry holds one evolvesTo, nothing here
+  // evolves into them, and an egg is the only way to own one.
+  if (DEX_TBL[dex].rarity == R_EVO) return EGGPICK_NOHATCH;
+  if (!speciesHasArt(dex)) return EGGPICK_NOART;
+  if (!regionAvailable(regionOfDex(dex))) return EGGPICK_NOPACK;
+  return EGGPICK_OK;
+}
+
+bool Pet::pickEgg(int16_t dex) {
+  if (!isEgg() || starterPick) return false;
+  if (dex != 0 && eggPickCheck(dex) != EGGPICK_OK) return false;
+  eggPick = dex;
+  save();
+  return true;
 }
 
 void Pet::registerSpecies(int16_t dex) {
@@ -934,7 +959,8 @@ void Pet::release() {
 }
 
 void Pet::hatch() {
-  speciesId = eggTarget;
+  speciesId = eggPick ? eggPick : eggTarget;
+  eggPick = 0;
   shiny = eggShiny;
   // IV del individuo (cada crianza es unica). Se tiran ANTES de resetear el
   // vinculo a proposito: el careBonus que los empuja es el del bicho anterior.
@@ -1286,6 +1312,7 @@ void Pet::save() {
   prefs.putUInt("age", ageMinutes);
   prefs.putShort("dexn", speciesId);
   prefs.putShort("eggT2", eggTarget);
+  prefs.putShort("eggP", eggPick);
   prefs.putUChar("crack", eggTaps);
   prefs.putUChar("mist", careMistakes);
   prefs.putBool("sleep", sleeping);
@@ -1353,6 +1380,9 @@ void Pet::load() {
     int8_t oldT = prefs.getChar("eggT", 0);
     eggTarget = (oldT >= 0 && oldT < 9) ? OLD2DEX[oldT] : 4;
   }
+  // Absent on a save from before eggs could be picked: 0, a random egg.
+  eggPick = prefs.getShort("eggP", 0);
+  if (!isEgg() || eggPickCheck(eggPick) != EGGPICK_OK) eggPick = 0;
   eggTaps = prefs.getUChar("crack", 0);
   careMistakes = prefs.getUChar("mist", 0);
   sleeping = prefs.getBool("sleep", false);

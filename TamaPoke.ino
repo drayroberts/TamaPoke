@@ -36,7 +36,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "3.11"
+#define FW_VERSION "3.11.1"
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
   LCD_CS, LCD_SCLK, LCD_SDIO0, LCD_SDIO1, LCD_SDIO2, LCD_SDIO3);
@@ -96,6 +96,8 @@ bool cardOpen = false;        // ficha del bicho (deslizar vertical)
 bool kbOpen = false;
 enum : uint8_t { KB_PET = 0, KB_TRAINER };
 uint8_t kbTarget = KB_PET;          // teclado para renombrar al bicho
+bool eggPadOpen = false;      // number pad: ask the egg for a species by dex number
+char eggPadBuf[4] = "";       // three digits cover the whole dex
 char nameBuf[12] = "";
 uint8_t nameLen = 0;
 #define CARD_PAGES 4   // profile, stats, moves, progress -- medals moved to
@@ -211,7 +213,7 @@ enum : uint8_t {
   SCR_STARTER = 0, SCR_REGION, SCR_GALLERY, SCR_DEXPICK, SCR_MOVEPICK, SCR_BOX,
   SCR_PARTY, SCR_KEYBOARD, SCR_CARD, SCR_PLAYER, SCR_CLOCK, SCR_GYM, SCR_GYMPICK,
   SCR_LAN, SCR_PICK, SCR_BATTLE, SCR_WIN, SCR_LEARN, SCR_TRAIN, SCR_MENU,
-  SCR_GAME, SCR_MAIN, SCR_COUNT
+  SCR_GAME, SCR_EGGPAD, SCR_MAIN, SCR_COUNT
 };
 extern const char *const SCREEN_NAME[SCR_COUNT];   // const is internal linkage in C++
 
@@ -235,7 +237,7 @@ const char *const SCREEN_NAME[SCR_COUNT] = {
   "starter", "region", "gallery", "dexpick", "movepick", "box",
   "party", "keyboard", "card", "player", "clock", "gym", "gympick",
   "lan", "pick", "battle", "win", "learn", "train", "menu",
-  "minigame", "main"
+  "minigame", "eggpad", "main"
 };
 
 // Badge art for a region, or nullptr when that region has none yet.
@@ -311,6 +313,9 @@ static bool rpickSwipe(int dir);              // true if it handled the gesture
 static int regionPickTap(int16_t x, int16_t y, uint8_t mode);
 static void drawEggRegion();          // defined with the egg screen helpers
 static int eggRegionTap(int16_t x, int16_t y);
+void renderEggPad();                  // number pad behind the egg's second pill
+void eggPadTap(int16_t x, int16_t y);
+void drawThumb(const uint8_t *b, int x, int y, int s, bool sil);
 static void drawBtlBack();
 static void btlLinkPoll();   // defined with the battle code, called from render()
 static void btlSwitchTo(uint8_t i);
@@ -725,6 +730,10 @@ void ensureMon() {
 
 void loop() {
   uint32_t now = millis();
+  // An abandoned number pad must not hold the egg for ever: it closes with the
+  // screen, or after the same five minutes that dim it fully.
+  if (eggPadOpen && (screenOff || dimStage >= 2 || !pet.isEgg())) eggPadOpen = false;
+  pet.eggHold = eggPadOpen;
   pet.update(now);
 
   // The link is pumped here rather than from the LAN screen, because it has to
@@ -1225,6 +1234,7 @@ void onSwipeV(int dir) {
     sfxPlay(SFX_TAP);
     return;
   }
+  if (eggPadOpen) { eggPadOpen = false; return; }   // any swipe cancels
   if (kbOpen || pet.ceremony) return;
   if (clockOpen) { clockOpen = false; return; }
   if (cardOpen) {
@@ -1596,6 +1606,7 @@ void onSwipe(int dir) {
   }
   if (gameOpen) { leaveGame(); return; }   // swipe out, keeping what you earned
   if (spdOpen) { leaveSpeed(); return; }
+  if (eggPadOpen) { eggPadOpen = false; return; }   // any swipe cancels
   if (kbOpen || clockOpen) return;
   if (cardOpen) {  // dentro de la ficha: cambiar entre las 4 paginas
     int p = (int)cardPage + (dir > 0 ? -1 : 1);  // izquierda avanza
@@ -1832,6 +1843,10 @@ void onTap(int16_t x, int16_t y) {
     galleryTap(x, y);
     return;
   }
+  if (eggPadOpen) {
+    eggPadTap(x, y);
+    return;
+  }
   if (kbOpen) {
     keyboardTap(x, y);
     return;
@@ -1905,7 +1920,7 @@ void onTap(int16_t x, int16_t y) {
     return;
   }
   if (pet.isEgg()) {
-    // the region pill first, or choosing a region would also crack the egg --
+    // the pills under it first, or choosing a region would also crack the egg --
     // and a near miss is swallowed rather than counted, since three taps hatch
     if (eggRegionTap(x, y)) return;
     pet.eggTap();
@@ -2119,6 +2134,7 @@ uint8_t uiCurrentScreen() {
   if (galleryOpen) return galleryPick ? SCR_DEXPICK : SCR_GALLERY;
   if (movePickOpen) return SCR_MOVEPICK;
   if (partyOpen) return boxOpen ? SCR_BOX : SCR_PARTY;
+  if (eggPadOpen) return SCR_EGGPAD;
   if (kbOpen) return SCR_KEYBOARD;
   if (cardOpen) return SCR_CARD;
   if (playerOpen) return SCR_PLAYER;
@@ -2212,6 +2228,10 @@ void render() {
   }
   if (trainOpen) {
     renderTrain();
+    return;
+  }
+  if (eggPadOpen) {
+    renderEggPad();
     return;
   }
   if (kbOpen) {
@@ -4776,10 +4796,12 @@ void renderGyms() {
 // The region pill under a waiting egg. Tapping it cycles; Pet::setRegion swaps
 // the egg to that region's creature, keeping the rarity it was granted and
 // remembering each region's answer so flipping back and forth is not a re-roll.
-#define EGGREG_X 133
+// Its neighbour asks for a species by Pokedex number instead.
+#define EGGREG_X 83
 #define EGGREG_Y 374
-#define EGGREG_W 200
+#define EGGREG_W 140
 #define EGGREG_H 34
+#define EGGNUM_X 243
 // The hit area is BIGGER than the pill, like the BOX button and the battle
 // grid, and for the same reason: a 34 px target is under UI_TAP_MIN and a
 // finger is not a stylus.
@@ -4792,49 +4814,197 @@ void renderGyms() {
 #define EGGREG_PAD 16
 #define EGGREG_GUARD 14
 
+static void drawEggPill(int x, const char *l, uint16_t fill) {
+  gfx->fillRoundRect(x, EGGREG_Y, EGGREG_W, EGGREG_H, 10, fill);
+  gfx->drawRoundRect(x, EGGREG_Y, EGGREG_W, EGGREG_H, 10, UI_INK);
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(2);
+  gfx->setCursor(x + (EGGREG_W - (int)strlen(l) * 12) / 2, EGGREG_Y + 9);
+  gfx->print(l);
+}
+
 static void drawEggRegion() {
   char l[24];
   snprintf(l, sizeof(l), "%s >", pet.regionName());
-  gfx->fillRoundRect(EGGREG_X, EGGREG_Y, EGGREG_W, EGGREG_H, 10, UI_WHITE);
-  gfx->drawRoundRect(EGGREG_X, EGGREG_Y, EGGREG_W, EGGREG_H, 10, UI_INK);
-  gfx->setTextColor(UI_INK);
-  gfx->setTextSize(2);
-  gfx->setCursor(EGGREG_X + (EGGREG_W - (int)strlen(l) * 12) / 2, EGGREG_Y + 9);
-  gfx->print(l);
-  gfx->setTextColor(UI_TRACK);
-  gfx->setTextSize(1);
-  gfx->setCursor(CX - (int)strlen(T(S_EGG_REGION)) * 3, EGGREG_Y + EGGREG_H + 6);
-  gfx->print(T(S_EGG_REGION));
+  drawEggPill(EGGREG_X, l, UI_WHITE);
+  if (pet.eggPick) snprintf(l, sizeof(l), "#%03d >", pet.eggPick);
+  else snprintf(l, sizeof(l), "%s >", T(S_EGG_RANDOM));
+  drawEggPill(EGGNUM_X, l, pet.eggPick ? UI_BAR_WARN : UI_WHITE);
+
+  // One line under both: who was asked for, or what the region pill is.
+  const char *hint = pet.eggPick ? DEX_TBL[pet.eggPick].name : T(S_EGG_REGION);
+  int ts = pet.eggPick ? 2 : 1;
+  gfx->setTextColor(pet.eggPick ? inkColor() : UI_TRACK);
+  gfx->setTextSize(ts);
+  gfx->setCursor(CX - (int)strlen(hint) * 3 * ts, EGGREG_Y + EGGREG_H + 6);
+  gfx->print(hint);
 }
 
-// True if the tap was on the region pill, so the egg does not also get cracked.
-// The egg's region pill: its graphic, and the area that actually accepts a tap.
-// Exposed so a test can prove the second is bigger than the first and that a
-// near miss does not reach pet.eggTap().
-void uiEggPillRect(int *x, int *y, int *w, int *h, bool hitArea) {
+// The two pills under the egg: graphic, and the area that actually accepts a
+// tap. Exposed so a test can prove the second is bigger than the first and that
+// a near miss does not reach pet.eggTap(). They are 20 px apart, so on the
+// inside each hit area stops at the centre line instead of overlapping.
+static void eggPillRect(int px, int *x, int *y, int *w, int *h, bool hitArea) {
   int pad = hitArea ? EGGREG_PAD : 0;
-  if (x) *x = EGGREG_X - pad;
+  int l = px - pad, r = px + EGGREG_W + pad;
+  if (hitArea && px < CX && r > CX) r = CX;
+  if (hitArea && px > CX && l < CX) l = CX;
+  if (x) *x = l;
   if (y) *y = EGGREG_Y - pad;
-  if (w) *w = EGGREG_W + 2 * pad;
+  if (w) *w = r - l;
   if (h) *h = EGGREG_H + 2 * pad;
 }
+void uiEggPillRect(int *x, int *y, int *w, int *h, bool hitArea) {
+  eggPillRect(EGGREG_X, x, y, w, h, hitArea);
+}
+void uiEggNumRect(int *x, int *y, int *w, int *h, bool hitArea) {
+  eggPillRect(EGGNUM_X, x, y, w, h, hitArea);
+}
+static bool inEggPill(int px, int16_t tx, int16_t ty) {
+  int x, y, w, h;
+  eggPillRect(px, &x, &y, &w, &h, true);
+  return tx >= x && tx < x + w && ty >= y && ty < y + h;
+}
 
-// 1 = cycled the region, -1 = a near miss that must NOT reach the egg, 0 = not
+// 1 = a pill took the tap, -1 = a near miss that must NOT reach the egg, 0 = not
 // ours at all.
 static int eggRegionTap(int16_t x, int16_t y) {
   if (!pet.isEgg()) return 0;
-  int inset = EGGREG_PAD, guard = EGGREG_PAD + EGGREG_GUARD;
-  bool hit = x >= EGGREG_X - inset && x <= EGGREG_X + EGGREG_W + inset &&
-             y >= EGGREG_Y - inset && y <= EGGREG_Y + EGGREG_H + inset;
-  if (hit) {
+  if (inEggPill(EGGREG_X, x, y)) {
     pet.setRegion(nextAvailableRegion(pet.region));
     sfxPlay(SFX_TAP);
     return 1;
   }
-  bool near = x >= EGGREG_X - guard && x <= EGGREG_X + EGGREG_W + guard &&
+  if (inEggPill(EGGNUM_X, x, y)) {
+    eggPadBuf[0] = 0;
+    if (pet.eggPick) snprintf(eggPadBuf, sizeof(eggPadBuf), "%d", pet.eggPick);
+    eggPadOpen = true;
+    sfxPlay(SFX_TAP);
+    return 1;
+  }
+  int guard = EGGREG_PAD + EGGREG_GUARD;
+  bool near = x >= EGGREG_X - guard && x <= EGGNUM_X + EGGREG_W + guard &&
               y >= EGGREG_Y - guard && y <= EGGREG_Y + EGGREG_H + guard;
   if (near) { sfxPlay(SFX_DENY); return -1; }
   return 0;
+}
+
+// ---------- number pad: which species the egg holds ----------
+//
+// 1-9, then DEL 0 OK, then RANDOM on its own below. Cells TILE for the finger;
+// only the drawing leaves a gap. Nothing is applied until OK, and OK refuses a
+// number the egg cannot hold, with the reason already on screen.
+#define EGGPAD_X 98
+#define EGGPAD_Y 172
+#define EGGPAD_W 90
+#define EGGPAD_H 54
+#define EGGRND_X 143
+#define EGGRND_Y 394
+#define EGGRND_W 180
+#define EGGRND_H UI_TAP_MIN
+
+// Centre of a key, for the tests: 0-8 are digits 1-9, then DEL, 0, OK, and 12
+// is RANDOM.
+void uiEggPadKey(int i, int *x, int *y) {
+  if (i >= 12) { *x = EGGRND_X + EGGRND_W / 2; *y = EGGRND_Y + EGGRND_H / 2; return; }
+  *x = EGGPAD_X + (i % 3) * EGGPAD_W + EGGPAD_W / 2;
+  *y = EGGPAD_Y + (i / 3) * EGGPAD_H + EGGPAD_H / 2;
+}
+
+void renderEggPad() {
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(2);
+  gfx->setCursor(CX - (int)strlen(T(S_EGGPICK_TITLE)) * 6, 34);
+  gfx->print(T(S_EGGPICK_TITLE));
+  gfx->setTextSize(1);
+  gfx->setCursor(CX - (int)strlen(T(S_CLOCK_CANCEL)) * 3, 56);
+  gfx->print(T(S_CLOCK_CANCEL));
+
+  int16_t dex = (int16_t)atoi(eggPadBuf);
+  uint8_t st = eggPickCheck(dex);
+  bool typed = eggPadBuf[0] != 0;
+
+  // the number, with the creature beside it once it names one
+  const uint8_t *th = (typed && st == EGGPICK_OK) ? thumbs.get(dex) : nullptr;
+  int numX = th ? 200 : CX - 48;
+  if (th) drawThumb(th, 108, 66, 2, false);
+  char l[24];
+  snprintf(l, sizeof(l), "#%s", typed ? eggPadBuf : "___");
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(4);
+  gfx->setCursor(numX, 84);
+  gfx->print(l);
+
+  if (typed) {
+    const char *msg = st == EGGPICK_OK ? DEX_TBL[dex].name
+                      : st == EGGPICK_NOART ? T(S_EGGPICK_NOART)
+                      : st == EGGPICK_NOPACK ? T(S_NEED_PACK)
+                      : st == EGGPICK_NOHATCH ? T(S_EGGPICK_NOHATCH) : T(S_EGGPICK_NONE);
+    // a refusal about a real species still says which one it is about
+    if (st == EGGPICK_NOART || st == EGGPICK_NOPACK) {
+      char m[48];
+      snprintf(m, sizeof(m), "%s: %s", DEX_TBL[dex].name, msg);
+      gfx->setTextColor(UI_BAR_BAD);
+      int ts = strlen(m) <= 26 ? 2 : 1;
+      gfx->setTextSize(ts);
+      gfx->setCursor(CX - (int)strlen(m) * 3 * ts, 148);
+      gfx->print(m);
+    } else {
+      gfx->setTextColor(st == EGGPICK_OK ? UI_INK : UI_BAR_BAD);
+      gfx->setTextSize(2);
+      gfx->setCursor(CX - (int)strlen(msg) * 6, 148);
+      gfx->print(msg);
+    }
+  }
+
+  for (int i = 0; i < 12; i++) {
+    int x = EGGPAD_X + (i % 3) * EGGPAD_W, y = EGGPAD_Y + (i / 3) * EGGPAD_H;
+    char d[2] = { (char)(i == 10 ? '0' : '1' + i), 0 };
+    const char *lab = i == 9 ? "<-" : i == 11 ? "OK" : d;
+    uint16_t fill = i == 9 ? UI_BAR_WARN
+                    : i == 11 ? (typed && st == EGGPICK_OK ? UI_BAR_OK : UI_TRACK) : UI_WHITE;
+    gfx->fillRoundRect(x + 3, y + 3, EGGPAD_W - 6, EGGPAD_H - 6, 8, fill);
+    gfx->drawRoundRect(x + 3, y + 3, EGGPAD_W - 6, EGGPAD_H - 6, 8, UI_INK);
+    gfx->setTextColor(UI_INK);
+    gfx->setTextSize(3);
+    gfx->setCursor(x + EGGPAD_W / 2 - (int)strlen(lab) * 9, y + EGGPAD_H / 2 - 11);
+    gfx->print(lab);
+  }
+
+  gfx->fillRoundRect(EGGRND_X, EGGRND_Y, EGGRND_W, EGGRND_H, 12, UI_WHITE);
+  gfx->drawRoundRect(EGGRND_X, EGGRND_Y, EGGRND_W, EGGRND_H, 12, UI_INK);
+  gfx->setTextSize(2);
+  gfx->setCursor(CX - (int)strlen(T(S_EGG_RANDOM)) * 6, EGGRND_Y + 14);
+  gfx->print(T(S_EGG_RANDOM));
+  gfx->flush();
+}
+
+void eggPadTap(int16_t x, int16_t y) {
+  if (x >= EGGRND_X && x < EGGRND_X + EGGRND_W && y >= EGGRND_Y && y < EGGRND_Y + EGGRND_H) {
+    pet.pickEgg(0);
+    eggPadOpen = false;
+    sfxPlay(SFX_TAP);
+    return;
+  }
+  if (x < EGGPAD_X || y < EGGPAD_Y) return;
+  int col = (x - EGGPAD_X) / EGGPAD_W, row = (y - EGGPAD_Y) / EGGPAD_H;
+  if (col >= 3 || row >= 4) return;
+  int i = row * 3 + col, n = (int)strlen(eggPadBuf);
+  if (i == 9) {
+    if (n) eggPadBuf[n - 1] = 0;
+  } else if (i == 11) {
+    // checked here too: pickEgg(0) means random, but a typed 0 is just wrong
+    int16_t dex = (int16_t)atoi(eggPadBuf);
+    if (eggPickCheck(dex) != EGGPICK_OK || !pet.pickEgg(dex)) { sfxPlay(SFX_DENY); return; }
+    eggPadOpen = false;
+  } else {
+    if (n >= 3) n = 0;                 // full: a new digit starts a new number
+    eggPadBuf[n] = i == 10 ? '0' : (char)('1' + i);
+    eggPadBuf[n + 1] = 0;
+  }
+  sfxPlay(SFX_TAP);
 }
 
 // The region chooser used by the Pokedex and the gym ladder. Each row carries

@@ -130,6 +130,12 @@ enum StrId : uint8_t {
   S_RELEASE_GONE,   // ...and the warning under it: this one does not come back
   S_BOX_TAKE,       // box detail sheet: move this creature into the party
   S_RETIRE_GONE,    // retire confirm: an early retire is not banked either
+  // Picking the egg's species by Pokedex number.
+  S_EGG_RANDOM,     // the pill when nothing is picked, and the pad's reset button
+  S_EGGPICK_TITLE,  // number pad title
+  S_EGGPICK_NONE,   // ...no species has that number
+  S_EGGPICK_NOHATCH,  // ...an evolved form; never says which one
+  S_EGGPICK_NOART,  // ...or it has one, but no sprite exists for it anywhere
   STR_COUNT
 };
 

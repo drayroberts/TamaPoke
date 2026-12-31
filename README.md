@@ -347,6 +347,22 @@ come from the same place. Everything below is about changing it afterwards.
 A region is decided by the **base** species, and evolutions follow wherever they
 lead — a Kanto run still reaches Crobat and Blissey.
 
+### Choosing the exact species
+
+The second pill under the egg reads **RANDOM** until you tap it. It opens a number
+pad: type a **Pokédex number**, check the name and picture, and press **OK**. The
+egg then hatches into that species.
+
+- It is **optional and per egg** — the next egg is random again.
+- **RANDOM** on the pad, or changing the region, goes back to the roll. Going back
+  gives the *same* hidden creature as before, so it is not a re-roll button.
+- **First stages only**, legendaries included. An evolved form reads "Cannot be hatched"
+  without naming the creature. A species that has a baby form counts as evolved
+  (Pikachu, from Pichu). The 13 second branches the game cannot evolve into
+  (Gallade, Slowking, Hitmonchan...) can be picked, as an egg is their only source.
+- Species with no sprite art, or whose sprite pack is not on the card, are refused.
+- The egg does not hatch by itself while the pad is open.
+
 | | Training a win is worth |
 |---|---|
 | Easy | **3–5** points, **+1 per 3 leaders** deeper into the ladder |
