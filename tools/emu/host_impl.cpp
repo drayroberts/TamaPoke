@@ -5,6 +5,7 @@
 #include "rtcbat.h"
 #include "audio.h"
 #include "linknow.h"
+#include "ota.h"
 #include <cstdio>
 #include <string>
 
@@ -124,9 +125,11 @@ uint32_t rtcEpoch() { return g_epoch + millis() / 1000; }
 void rtcSetEpoch(uint32_t e) { g_epoch = e - millis() / 1000; }
 bool batBegin() { return true; }
 void pmuEnablePanel() {}
-int batPercent() { return 87; }
+int g_emuBat = 87;
+int batPercent() { return g_emuBat; }
 bool batCharging() { return false; }
-bool usbPresent() { return true; }
+bool g_emuUsb = true;
+bool usbPresent() { return g_emuUsb; }
 void pwrSetup() {}
 bool pwrShortPressed() { return false; }
 
@@ -156,3 +159,25 @@ bool audioEnabled() { return true; }
 static int g_resetReason = ESP_RST_POWERON;
 esp_reset_reason_t emuResetReason() { return g_resetReason; }
 void emuSetResetReason(int r) { g_resetReason = r; }
+
+// --- WiFi updates: no network here, so the screen is driven by hand. The real
+// ota.cpp is exercised by tests/ota_test.cpp.
+uint8_t g_emuOta = OTA_IDLE, g_emuOtaErr = OTA_E_NONE, g_emuOtaPct = 0;
+bool g_emuOtaWifi = false;
+OtaState otaState() { return (OtaState)g_emuOta; }
+OtaError otaError() { return (OtaError)g_emuOtaErr; }
+bool otaBusy() { return g_emuOta >= OTA_SCAN && g_emuOta <= OTA_CHECK; }
+bool otaHasWifi() { return g_emuOtaWifi; }
+const char *otaSsid() { return "HomeNetwork"; }
+const char *otaApName() { return "TamaPoke-42"; }
+const char *otaApPass() { return "48210937"; }
+const char *otaNewVersion() { return "3.12.1"; }
+uint8_t otaProgress() { return g_emuOtaPct; }
+void otaBegin(const char *) {}
+void otaSetup() { g_emuOta = OTA_PORTAL; }
+void otaCheck() { g_emuOta = OTA_CURRENT; }
+void otaInstall() { g_emuOta = OTA_DOWNLOAD; }
+void otaTick(uint32_t) {}
+void otaStop() { g_emuOta = OTA_IDLE; }
+void otaForget() { g_emuOtaWifi = false; }
+void otaConfirmHealthy() {}

@@ -33,10 +33,17 @@
 #include "rtcbat.h"
 #include "i18n.h"
 #include "audio.h"
+#include "ota.h"
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "3.11.1"
+#define FW_VERSION "3.12.0"
+
+// The update check does its HTTPS handshake on the main loop, which is more than
+// the default 8 KB of stack is comfortable with.
+#ifdef SET_LOOP_TASK_STACK_SIZE
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
+#endif
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
   LCD_CS, LCD_SCLK, LCD_SDIO0, LCD_SDIO1, LCD_SDIO2, LCD_SDIO3);
@@ -97,6 +104,8 @@ bool kbOpen = false;
 enum : uint8_t { KB_PET = 0, KB_TRAINER };
 uint8_t kbTarget = KB_PET;          // teclado para renombrar al bicho
 bool eggPadOpen = false;      // number pad: ask the egg for a species by dex number
+bool otaOpen = false;         // the WiFi update screen, behind the settings
+bool otaLowPower = false;     // it was asked to install on a low battery
 char eggPadBuf[4] = "";       // three digits cover the whole dex
 char nameBuf[12] = "";
 uint8_t nameLen = 0;
@@ -213,7 +222,7 @@ enum : uint8_t {
   SCR_STARTER = 0, SCR_REGION, SCR_GALLERY, SCR_DEXPICK, SCR_MOVEPICK, SCR_BOX,
   SCR_PARTY, SCR_KEYBOARD, SCR_CARD, SCR_PLAYER, SCR_CLOCK, SCR_GYM, SCR_GYMPICK,
   SCR_LAN, SCR_PICK, SCR_BATTLE, SCR_WIN, SCR_LEARN, SCR_TRAIN, SCR_MENU,
-  SCR_GAME, SCR_EGGPAD, SCR_MAIN, SCR_COUNT
+  SCR_GAME, SCR_EGGPAD, SCR_UPDATE, SCR_MAIN, SCR_COUNT
 };
 extern const char *const SCREEN_NAME[SCR_COUNT];   // const is internal linkage in C++
 
@@ -237,7 +246,7 @@ const char *const SCREEN_NAME[SCR_COUNT] = {
   "starter", "region", "gallery", "dexpick", "movepick", "box",
   "party", "keyboard", "card", "player", "clock", "gym", "gympick",
   "lan", "pick", "battle", "win", "learn", "train", "menu",
-  "minigame", "eggpad", "main"
+  "minigame", "eggpad", "update", "main"
 };
 
 // Badge art for a region, or nullptr when that region has none yet.
@@ -313,6 +322,10 @@ static bool rpickSwipe(int dir);              // true if it handled the gesture
 static int regionPickTap(int16_t x, int16_t y, uint8_t mode);
 static void drawEggRegion();          // defined with the egg screen helpers
 static int eggRegionTap(int16_t x, int16_t y);
+void renderOta();                     // the WiFi update screen
+void otaTap(int16_t x, int16_t y);
+void openOta();
+bool otaSwipe();
 void renderEggPad();                  // number pad behind the egg's second pill
 void eggPadTap(int16_t x, int16_t y);
 void drawThumb(const uint8_t *b, int x, int y, int s, bool sil);
@@ -706,6 +719,7 @@ void setup() {
   }
   pet.syncClock(e);
 
+  otaBegin(FW_VERSION);
   audioBegin();  // ES8311 + I2S + amplificador (suena un jingle de arranque)
 
   lastInteract = millis();
@@ -734,6 +748,24 @@ void loop() {
   // screen, or after the same five minutes that dim it fully.
   if (eggPadOpen && (screenOff || dimStage >= 2 || !pet.isEgg())) eggPadOpen = false;
   pet.eggHold = eggPadOpen;
+
+  // A version installed over WiFi is on trial until it has run and drawn for a
+  // while. If it cannot get this far the board goes back to the old one.
+  static bool trialOver = false;
+  if (!trialOver && now > 20000) { trialOver = true; otaConfirmHealthy(); }
+  if (otaOpen) {
+    otaTick(now);
+    if (otaBusy()) lastInteract = now;       // no dimming while it works
+    else if (dimStage >= 2) { otaStop(); otaOpen = false; }
+    if (otaState() == OTA_DONE) {
+      render();                              // say so, then go
+      uint32_t e = rtcEpoch();
+      if (e) pet.lastSeenEpoch = e;
+      pet.saveNow();
+      delay(2000);
+      ESP.restart();
+    }
+  }
   pet.update(now);
 
   // The link is pumped here rather than from the LAN screen, because it has to
@@ -1053,6 +1085,7 @@ void handleSerial() {
     inN = 0;
     if (ok) { Serial.println("DONE"); delay(100); ESP.restart(); }
   } else if (line == "WIPE") {
+    otaForget();
     pet.factoryReset();     // borra NVS y reinicia -> partida nueva (eleccion de inicial)
     Serial.println("DONE");
     delay(100);
@@ -1196,6 +1229,7 @@ void handleTouch() {
 void openClock();  // prototipo
 
 void onSwipeV(int dir) {
+  if (otaSwipe()) return;
   if (pet.awaitingStarter()) return;  // bloqueado durante la eleccion de inicial
   if (uiCurrentScreen() == SCR_DEXPICK || uiCurrentScreen() == SCR_GYMPICK)
     return;                 // on the chooser, vertical does nothing: pick a row
@@ -1556,6 +1590,7 @@ void onSwipe(int dir) {
   // it sits on TOP of the starter/gallery/gym screens -- each of which has its
   // own horizontal handler that would otherwise swallow the gesture. Paging a
   // screen by closing it is the bug this project shipped four times.
+  if (otaSwipe()) return;
   if (rpickSwipe(dir)) return;
   if (pet.awaitingStarter()) return;  // bloqueado durante la eleccion de inicial
   if (menuOpen) { menuOpen = false; return; }   // any swipe closes the menu
@@ -1644,6 +1679,7 @@ void onSwipe(int dir) {
 }
 
 void onTap(int16_t x, int16_t y) {
+  if (otaOpen) { otaTap(x, y); return; }
   if (pet.awaitingStarter()) {  // primera partida: region y luego inicial
     if (!starterRegionDone) {
       int r = regionPickTap(x, y, RPICK_FOR_START);
@@ -2130,6 +2166,7 @@ RTC_NOINIT_ATTR uint32_t gCrumbHeap;
 
 // Which screen is on the panel RIGHT NOW, in the same order render() tests.
 uint8_t uiCurrentScreen() {
+  if (otaOpen) return SCR_UPDATE;
   if (pet.awaitingStarter()) return starterRegionDone ? SCR_STARTER : SCR_REGION;
   if (galleryOpen) return galleryPick ? SCR_DEXPICK : SCR_GALLERY;
   if (movePickOpen) return SCR_MOVEPICK;
@@ -2192,6 +2229,10 @@ void bootReport() {
 
 void render() {
   crumbDrop();   // so a crash can name the screen it happened on
+  if (otaOpen) {
+    renderOta();
+    return;
+  }
   if (pet.awaitingStarter()) {  // primera partida: region y luego inicial
     if (!starterRegionDone) renderRegionPick(RPICK_FOR_START);
     else renderStarterSelect();
@@ -2817,6 +2858,10 @@ void drawClockBtn(int x, int y, const char *l) {
 #define VOL_MINUS_X 146
 #define VOL_PLUS_X 276
 #define VOL_BTN_W 48
+#define OTAPILL_X 143
+#define OTAPILL_Y 396
+#define OTAPILL_W 180
+#define OTAPILL_H UI_TAP_MIN
 static const char *const LANG_CODES[LANG_COUNT] = { "ES", "EN", "FR", "DE", "IT", "PT" };
 
 void renderClock() {
@@ -2896,16 +2941,21 @@ void renderClock() {
   gfx->setCursor(CX - 18, 352);
   gfx->print("OK");
 
-  gfx->setTextColor(UI_TRACK);
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - strlen(T(S_CLOCK_CANCEL)) * 6, 410);
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(1);
+  gfx->setCursor(CX - (int)strlen(T(S_CLOCK_CANCEL)) * 3, 78);
   gfx->print(T(S_CLOCK_CANCEL));
 
-  // version del firmware (discreta, abajo del todo)
+  // the running version, which is also the way in to the update screen
+  gfx->fillRoundRect(OTAPILL_X, OTAPILL_Y, OTAPILL_W, OTAPILL_H, 12, UI_WHITE);
+  gfx->drawRoundRect(OTAPILL_X, OTAPILL_Y, OTAPILL_W, OTAPILL_H, 12, UI_INK);
+  gfx->setTextSize(2);
+  gfx->setCursor(CX - (int)strlen(T(S_OTA_TITLE)) * 6, OTAPILL_Y + 8);
+  gfx->print(T(S_OTA_TITLE));
   char ver[20];
   snprintf(ver, sizeof(ver), "TamaPoke v%s", FW_VERSION);
   gfx->setTextSize(1);
-  gfx->setCursor(CX - (int)strlen(ver) * 3, 436);
+  gfx->setCursor(CX - (int)strlen(ver) * 3, OTAPILL_Y + 29);
   gfx->print(ver);
   gfx->flush();
 }
@@ -2941,6 +2991,177 @@ void clockTap(int16_t x, int16_t y) {
     }
   }
   if (y >= 340 && y <= 388 && x >= 133 && x <= 333) { applyClock(); return; }
+  if (y >= OTAPILL_Y && y <= OTAPILL_Y + OTAPILL_H &&
+      x >= OTAPILL_X && x <= OTAPILL_X + OTAPILL_W) { openOta(); sfxPlay(SFX_TAP); }
+}
+
+// ---------- WiFi update screen ----------
+//
+// ota.cpp does the work; this only says what it is doing and offers at most two
+// buttons. Any swipe leaves, except while the new version is being written.
+#define OTAB_X 103
+#define OTAB_W 260
+#define OTAB_H 48
+#define OTAB1_Y 292
+#define OTAB2_Y 350
+#define OTA_MIN_BATTERY 30
+
+enum : uint8_t { OTAB_NONE = 0, OTAB_CHECK, OTAB_SETUP, OTAB_INSTALL };
+
+void openOta() {
+  clockOpen = false;
+  otaOpen = true;
+  otaLowPower = false;
+}
+
+bool otaSwipe() {
+  if (!otaOpen) return false;
+  if (otaState() == OTA_DOWNLOAD || otaState() == OTA_DONE) return true;
+  otaStop();
+  otaOpen = false;
+  return true;
+}
+
+// What each button does right now: one answer, drawn and tapped from here.
+uint8_t uiOtaButton(int i) {
+  switch (otaState()) {
+    case OTA_READY: return i == 0 ? OTAB_INSTALL : OTAB_NONE;
+    case OTA_IDLE: case OTA_CURRENT: case OTA_FAIL:
+      if (!otaHasWifi()) return i == 0 ? OTAB_SETUP : OTAB_NONE;
+      return i == 0 ? OTAB_CHECK : OTAB_SETUP;
+    default: return OTAB_NONE;
+  }
+}
+void uiOtaButtonAt(int i, int *x, int *y) {
+  *x = OTAB_X + OTAB_W / 2;
+  *y = (i ? OTAB2_Y : OTAB1_Y) + OTAB_H / 2;
+}
+
+// Centred text, broken at spaces to fit `cols` characters. Returns the next y.
+static int otaText(const char *s, int y, int ts, int cols) {
+  gfx->setTextSize(ts);
+  while (*s) {
+    int n = (int)strlen(s);
+    if (n > cols) {
+      n = cols;
+      while (n > 0 && s[n] != ' ') n--;
+      if (n == 0) n = cols;              // one long word: cut it
+    }
+    char l[48];
+    if (n > (int)sizeof(l) - 1) n = sizeof(l) - 1;
+    memcpy(l, s, n);
+    l[n] = 0;
+    gfx->setCursor(CX - n * 3 * ts, y);
+    gfx->print(l);
+    y += 8 * ts + 6;
+    s += n;
+    while (*s == ' ') s++;
+  }
+  return y;
+}
+
+void renderOta() {
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  gfx->setTextColor(UI_INK);
+  otaText(T(S_OTA_TITLE), 48, 3, 14);
+  char l[40];
+  OtaState st = otaState();
+  if (st != OTA_PORTAL) {
+    snprintf(l, sizeof(l), "TamaPoke v%s", FW_VERSION);
+    otaText(l, 84, 1, 40);
+  }
+
+  switch (st) {
+    case OTA_SCAN:     otaText(T(S_OTA_SCAN), 210, 2, 28); break;
+    case OTA_CONNECT:  otaText(T(S_OTA_CONNECT), 210, 2, 28); break;
+    case OTA_CHECK:    otaText(T(S_OTA_CHECKING), 210, 2, 28); break;
+    case OTA_PORTAL: {
+      int y = otaText(T(S_OTA_JOIN), 92, 2, 26);
+      gfx->fillRoundRect(63, y + 4, 340, 116, 14, UI_WHITE);
+      gfx->drawRoundRect(63, y + 4, 340, 116, 14, UI_INK);
+      otaText(otaApName(), y + 18, 3, 18);
+      gfx->setTextColor(0x8410);
+      otaText(T(S_OTA_PASS), y + 56, 1, 40);
+      gfx->setTextColor(UI_INK);
+      otaText(otaApPass(), y + 74, 4, 12);
+      otaText(T(S_OTA_PAGE), y + 138, 2, 28);
+      break;
+    }
+    case OTA_CURRENT:
+      gfx->setTextColor(0x2C8A);
+      otaText(T(S_OTA_CURRENT), 190, 2, 28);
+      break;
+    case OTA_READY:
+      snprintf(l, sizeof(l), T(S_OTA_NEW_FMT), otaNewVersion());
+      otaText(l, 170, 2, 28);
+      if (otaLowPower) {
+        gfx->setTextColor(UI_BAR_BAD);
+        otaText(T(S_OTA_E_POWER), 216, 2, 28);
+      }
+      break;
+    case OTA_DOWNLOAD: {
+      uint8_t p = otaProgress();
+      snprintf(l, sizeof(l), T(S_OTA_BUSY_FMT), p);
+      otaText(l, 180, 2, 28);
+      gfx->fillRoundRect(93, 216, 280, 24, 8, UI_TRACK);
+      if (p > 5) gfx->fillRoundRect(93, 216, 280 * p / 100, 24, 8, UI_BAR_OK);
+      otaText(T(S_OTA_KEEPON), 262, 2, 28);
+      break;
+    }
+    case OTA_DONE: otaText(T(S_OTA_DONE), 210, 2, 28); break;
+    case OTA_FAIL: {
+      OtaError e = otaError();
+      gfx->setTextColor(UI_BAR_BAD);
+      otaText(e == OTA_E_WIFI ? T(S_OTA_E_WIFI) : e == OTA_E_NET ? T(S_OTA_E_NET) : T(S_OTA_E_BAD),
+              176, 2, 28);
+      break;
+    }
+    default:
+      if (otaHasWifi()) snprintf(l, sizeof(l), "WiFi: %s", otaSsid());
+      otaText(otaHasWifi() ? l : T(S_OTA_NOWIFI), 190, 2, 28);
+  }
+
+  for (int i = 0; i < 2; i++) {
+    uint8_t b = uiOtaButton(i);
+    if (b == OTAB_NONE) continue;
+    int y = i ? OTAB2_Y : OTAB1_Y;
+    const char *lab = b == OTAB_CHECK ? T(S_OTA_CHECK) : b == OTAB_SETUP ? T(S_OTA_SETUP)
+                                                       : T(S_OTA_INSTALL);
+    gfx->fillRoundRect(OTAB_X, y, OTAB_W, OTAB_H, 12, i ? UI_WHITE : UI_BAR_OK);
+    gfx->drawRoundRect(OTAB_X, y, OTAB_W, OTAB_H, 12, UI_INK);
+    gfx->setTextColor(UI_INK);
+    otaText(lab, y + 17, 2, 21);
+  }
+  if (st != OTA_DOWNLOAD && st != OTA_DONE) {
+    gfx->setTextColor(UI_INK);
+    otaText(T(S_CLOCK_CANCEL), 414, 1, 40);
+  }
+  gfx->flush();
+}
+
+void otaTap(int16_t x, int16_t y) {
+  if (x < OTAB_X || x > OTAB_X + OTAB_W) return;
+  int i = (y >= OTAB1_Y && y <= OTAB1_Y + OTAB_H) ? 0
+          : (y >= OTAB2_Y && y <= OTAB2_Y + OTAB_H) ? 1 : -1;
+  if (i < 0) return;
+  uint8_t b = uiOtaButton(i);
+  if (b == OTAB_NONE) return;
+  sfxPlay(SFX_TAP);
+  otaLowPower = false;
+  if (b == OTAB_CHECK) otaCheck();
+  else if (b == OTAB_SETUP) otaSetup();
+  else {
+    // -1 is "no battery fitted", which can only be running off USB
+    int bat = batPercent();
+    if (!usbPresent() && bat >= 0 && bat < OTA_MIN_BATTERY) {
+      otaLowPower = true;
+      sfxPlay(SFX_DENY);
+      return;
+    }
+    pet.saveNow();
+    otaInstall();
+  }
 }
 
 // llama + numero de racha arriba a la izquierda

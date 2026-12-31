@@ -44,6 +44,10 @@ def main():
     for a, b in (('TamaPoke.ino.bin', 'app.bin'),
                  ('TamaPoke.ino.bootloader.bin', 'bootloader.bin')):
         shutil.copyfile(os.path.join(out, a), os.path.join(FW, b))
+    # Boards fetch it under a name that changes with the version: Pages caches for
+    # ten minutes, and a new latest.json beside an old app.bin would not match.
+    named = 'app-%s.bin' % version
+    shutil.copyfile(os.path.join(out, 'TamaPoke.ino.bin'), os.path.join(FW, named))
     # the merged image is stale now, and nothing on the page uses it
     merged = os.path.join(FW, 'tamapoke.bin')
     if os.path.exists(merged):
@@ -54,7 +58,7 @@ def main():
     m['version'] = version
     json.dump(m, open(path, 'w'), indent=2)
 
-    json.dump({'version': version, 'file': 'app.bin', 'size': len(app),
+    json.dump({'version': version, 'file': named, 'size': len(app),
                'sha256': hashlib.sha256(app).hexdigest()},
               open(os.path.join(FW, 'latest.json'), 'w'), indent=2)
     print('staged v%s, %d bytes (%d%% of the slot)' % (version, len(app), len(app) * 100 // SLOT))

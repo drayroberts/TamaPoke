@@ -436,12 +436,27 @@ timing, DMA tearing, PSRAM or audio — those still need the board.
 the SD over Web Serial, no Arduino needed. Serve it over HTTPS or `localhost`
 (secure context) and open it in **Chrome/Edge**. See [`web/README.md`](web/README.md).
 
+### WiFi updates
+
+**Settings → UPDATE.** *WiFi setup* starts a hotspot on the board; join it from a
+phone with the name and password on the screen and pick your home network (2.4 GHz).
+After that *Check for updates* compares the running version with
+`firmware/latest.json` on this repo's GitHub Pages site, and *Install* fetches it.
+
+- To release: raise `FW_VERSION` in `TamaPoke.ino` and push. The workflow in
+  `.github/workflows/build.yml` builds and publishes it.
+- The address is compiled in (`OTA_BASE` in `ota.cpp`). **Do not rename the account
+  or the repo** once boards are out: they would stop finding updates.
+- The download is checked (HTTPS, size, SHA-256, image) before it is made bootable.
+  A version that crashes in its first 20 seconds is undone by the bootloader.
+- The WiFi password is not part of `EXPORT`. `WIPE` clears it.
+
 ### Generate and load the sprites yourself
 
 All sprites come from **[PMD SpriteCollab](https://github.com/PMDCollab/SpriteCollab)**
 (CC BY-NC). You can regenerate the whole set and load it onto your board with the
 pipeline below — the firmware accepts files over USB (PUT protocol with per-block
-ACK), so you don't have to remove the card (it formats the SD to FAT if needed).
+ACK), so you don't have to remove the card (it must be FAT32; the serial command `SDFORMAT` formats one the board cannot read).
 
 ```bash
 python3 tools/pack_pmd.py       # fetch + pack PMD sprites: 386 + shiny -> tools/sdcard/mons/p[s]NNN.bin

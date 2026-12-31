@@ -22,7 +22,7 @@ extern Arduino_Canvas *gfx;
 extern Pet pet;
 extern bool cardOpen, galleryOpen, clockOpen, kbOpen, menuOpen, partyOpen, partyPick;
 extern bool trainOpen, movePickOpen, battleOpen, gymOpen, playerOpen;
-extern bool eggPadOpen;
+extern bool eggPadOpen, otaOpen;
 extern uint8_t cardPage;
 extern uint8_t partyDetail, boxDetail;
 extern bool boxOpen, releaseConfirm;
@@ -33,7 +33,7 @@ static int bad = 0;
 static void clearAll(){
   cardOpen=galleryOpen=clockOpen=kbOpen=menuOpen=partyOpen=partyPick=false;
   trainOpen=movePickOpen=battleOpen=gymOpen=playerOpen=false;
-  boxOpen=releaseConfirm=eggPadOpen=false;
+  boxOpen=releaseConfirm=eggPadOpen=otaOpen=false;
   partyDetail=boxDetail=0;
 }
 static void check(const char *name){
@@ -71,6 +71,7 @@ int main(){
   clearAll(); partyOpen=true;    check("party");
   clearAll(); clockOpen=true;    check("clock");
   clearAll(); eggPadOpen=true;   check("eggpad");
+  clearAll(); otaOpen=true;      check("update");
   for (uint8_t p=0;p<4;p++){ clearAll(); cardOpen=true; cardPage=p;
     char n[16]; snprintf(n,sizeof(n),"card%u",p); check(n); }
   clearAll(); startBattle(9,50); check("battle");
@@ -97,6 +98,7 @@ int main(){
   clearAll(); clockOpen=true;       crumbIs("clock");
   clearAll(); cardOpen=true;        crumbIs("card");
   clearAll(); eggPadOpen=true;      crumbIs("eggpad");
+  clearAll(); otaOpen=true;         crumbIs("update");
   clearAll(); startBattle(9,50);    crumbIs("battle");
   clearAll();
 

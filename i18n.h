@@ -136,6 +136,14 @@ enum StrId : uint8_t {
   S_EGGPICK_NONE,   // ...no species has that number
   S_EGGPICK_NOHATCH,  // ...an evolved form; never says which one
   S_EGGPICK_NOART,  // ...or it has one, but no sprite exists for it anywhere
+  // The WiFi update screen.
+  S_OTA_TITLE, S_OTA_CHECK, S_OTA_SETUP, S_OTA_NOWIFI, S_OTA_SCAN,
+  S_OTA_JOIN,       // over the hotspot's name
+  S_OTA_PASS,       // over its password
+  S_OTA_PAGE,       // what to do on the phone after joining
+  S_OTA_CONNECT, S_OTA_CHECKING, S_OTA_CURRENT, S_OTA_NEW_FMT, S_OTA_INSTALL,
+  S_OTA_BUSY_FMT, S_OTA_KEEPON, S_OTA_DONE,
+  S_OTA_E_WIFI, S_OTA_E_NET, S_OTA_E_BAD, S_OTA_E_POWER,
   STR_COUNT
 };
 

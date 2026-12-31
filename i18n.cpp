@@ -46,7 +46,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Has ganado!", "Has perdido...",
     "%s saca a %s", "Adelante, %s!", "GIMNASIOS", "MEDALLAS %u/8", "ENTRENADOR", "VELOCIDAD +%u", "toca: cambiar avatar", "%u en total", "NORMAL", "DIFICIL",
  "ELEGIDOS %u/%u", "LUCHAR", "BLOQUEADO", "POKEMON", "%s derrotado!", "MEDALLA NUEVA!", "VOL %u", "CAJA %u/%u", "cambiar con %s: elige hueco", "CAJA", "TRAER", "solo con un huevo", "COMBATE LAN", "CREAR", "UNIRSE", "buscando...", "listo!", "version distinta", "crear o unirse", "rival: %u mons", "el rival se fue", "esperando al rival...", "OTRA VEZ", "HUIR", "de que region viene el huevo", "%s +%u", "ya no puede entrenar mas", "ELIGE TU REGION", "RETIRAR", "Retirarla ya?", "la siguiente evoluciona un dia mas tarde", "evoluciona un dia mas tarde",   "FALTA PACK", "SOLTAR", "se va para siempre", "AL EQUIPO", "no se unira a tu equipo",
-   "AZAR", "QUE POKEMON?", "ese numero no existe", "no puede nacer", "no tiene sprite", },
+   "AZAR", "QUE POKEMON?", "ese numero no existe", "no puede nacer", "no tiene sprite",
+   "ACTUALIZAR", "Buscar version", "Configurar WiFi", "WiFi sin configurar", "Buscando redes...", "En el movil, conecta a este WiFi:", "clave", "Luego elige tu WiFi en la pagina que se abre, o ve a 192.168.4.1", "Conectando...", "Comprobando...", "Ya tienes la ultima version", "Version nueva: %s", "Instalar", "Instalando... %u%%", "no lo apagues", "Listo! Reiniciando...", "No se pudo conectar. Revisa la clave del WiFi", "No se pudo llegar a la web. Prueba mas tarde", "Fallo la descarga. No ha cambiado nada", "Cargalo o enchufalo primero", },
   // ---------------- EN ----------------
   {
     "Evolving!", "Yum yum!", "It likes it!", "It's hungry!", "Needs a bath!",
@@ -87,7 +88,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "%s sends out %s", "Go, %s!", "GYMS", "BADGES %u/8", "TRAINER",
  "SPEED +%u", "tap: change avatar", "%u earned in all", "EASY", "HARD", "CHOSEN %u/%u", "FIGHT", "LOCKED", "POKEMON", "%s defeated!", "NEW BADGE!", "VOL %u", "BOX %u/%u", "swap with %s: pick a slot", "BOX", "BRING BACK", "only while an egg waits", "LAN BATTLE", "HOST", "JOIN", "searching...", "ready!", "different version", "host or join", "rival: %u mons", "the rival left", "waiting for the rival...", "AGAIN", "RUN", "where this egg comes from", "%s +%u", "trained as far as it can go", "CHOOSE A REGION", "RETIRE", "Retire it early?", "the next one evolves a day later", "evolves a day later",
    "NEEDS PACK", "RELEASE", "gone for good", "TO PARTY", "it will not join your party",
-   "RANDOM", "WHICH POKEMON?", "no such number", "Cannot be hatched", "has no sprite", },
+   "RANDOM", "WHICH POKEMON?", "no such number", "Cannot be hatched", "has no sprite",
+   "UPDATE", "Check for updates", "WiFi setup", "WiFi not set up", "Looking for networks...", "On your phone, join this WiFi:", "password", "Then pick your home WiFi on the page that opens, or go to 192.168.4.1", "Connecting...", "Checking...", "You have the latest version", "New version: %s", "Install", "Installing... %u%%", "keep it switched on", "Done! Restarting...", "Could not connect. Check the WiFi password", "Could not reach the update site. Try later", "The download failed. Nothing was changed", "Charge it or plug it in first", },
   // ---------------- FR ----------------
   {
     "Il evolue!", "Miam miam!", "Il aime ca!", "Il a faim!", "Besoin d'un bain!",
@@ -127,7 +129,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Gagne!", "Perdu...",
     "%s envoie %s", "Vas-y, %s!", "ARENES", "BADGES %u/8", "DRESSEUR", "VITESSE +%u", "touche: changer d'avatar", "%u au total", "NORMAL", "DIFFICILE", "CHOISIS %u/%u", "COMBATTRE", "VERROUILLE", "POKEMON", "%s vaincu!", "NOUVEAU BADGE!", "VOL %u", "BOITE %u/%u", "echanger avec %s: choisis", "BOITE", "RAMENER", "seulement avec un oeuf", "COMBAT LAN", "CREER", "REJOINDRE", "recherche...", "pret!", "version differente", "creer ou rejoindre", "rival: %u mons", "le rival est parti", "en attente du rival...", "ENCORE", "FUIR", "d ou vient cet oeuf", "%s +%u", "ne peut plus progresser", "CHOISIS TA REGION", "RETIRER", "Retirer maintenant?", "le suivant evolue un jour plus tard", "evolue un jour plus tard",
    "PACK REQUIS", "RELACHER", "parti pour de bon", "A L EQUIPE", "ne rejoindra pas l equipe",
-   "HASARD", "QUEL POKEMON?", "ce numero n'existe pas", "ne peut pas eclore", "n'a pas de sprite", },
+   "HASARD", "QUEL POKEMON?", "ce numero n'existe pas", "ne peut pas eclore", "n'a pas de sprite",
+   "MISE A JOUR", "Chercher", "Regler le WiFi", "WiFi non regle", "Recherche de reseaux...", "Sur ton telephone, rejoins ce WiFi:", "mot de passe", "Puis choisis ton WiFi sur la page qui s'ouvre, ou va sur 192.168.4.1", "Connexion...", "Verification...", "Tu as la derniere version", "Nouvelle version: %s", "Installer", "Installation... %u%%", "ne l'eteins pas", "Fini! Redemarrage...", "Connexion impossible. Verifie le mot de passe", "Site injoignable. Reessaie plus tard", "Echec du telechargement. Rien n'a change", "Charge-le ou branche-le d'abord", },
   // ---------------- DE ----------------
   {
     "Entwickelt sich!", "Mampf mampf!", "Gefaellt ihm!", "Hat Hunger!", "Braucht ein Bad!",
@@ -167,7 +170,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Gewonnen!", "Verloren...",
     "%s schickt %s", "Los, %s!", "ARENEN", "ORDEN %u/8", "TRAINER", "TEMPO +%u", "tippen: Avatar wechseln", "%u insgesamt", "NORMAL", "SCHWER", "GEWAEHLT %u/%u", "KAEMPFEN", "GESPERRT", "POKEMON", "%s besiegt!", "NEUER ORDEN!", "LAUT %u", "BOX %u/%u", "mit %s tauschen: waehle", "BOX", "ZURUECK", "nur mit einem Ei", "LAN KAMPF", "HOSTEN", "BEITRETEN", "suche...", "bereit!", "andere Version", "hosten oder beitreten", "Gegner: %u", "der Gegner ist weg", "warte auf den Gegner...", "NOCHMAL", "FLUCHT", "woher dieses Ei kommt", "%s +%u", "kann nicht weiter trainieren", "WAEHLE DEINE REGION", "VERABSCHIEDEN", "Jetzt verabschieden?", "das naechste entwickelt sich einen Tag spaeter", "entwickelt sich einen Tag spaeter",
    "PACK FEHLT", "FREILASSEN", "fuer immer weg", "INS TEAM", "kommt nicht ins team",
-   "ZUFALL", "WELCHES POKEMON?", "Nummer gibt es nicht", "kann nicht schluepfen", "hat kein Sprite", },
+   "ZUFALL", "WELCHES POKEMON?", "Nummer gibt es nicht", "kann nicht schluepfen", "hat kein Sprite",
+   "UPDATE", "Nach Updates suchen", "WLAN einrichten", "WLAN fehlt noch", "Suche Netzwerke...", "Am Handy dieses WLAN waehlen:", "Passwort", "Dann auf der Seite dein WLAN waehlen, oder 192.168.4.1 oeffnen", "Verbinde...", "Pruefe...", "Du hast die neueste Version", "Neue Version: %s", "Installieren", "Installiere... %u%%", "nicht ausschalten", "Fertig! Neustart...", "Keine Verbindung. Pruefe das WLAN-Passwort", "Update-Seite nicht erreichbar. Spaeter versuchen", "Download fehlgeschlagen. Nichts wurde geaendert", "Erst laden oder einstecken", },
   // ---------------- IT ----------------
   {
     "Si evolve!", "Gnam gnam!", "Gli piace!", "Ha fame!", "Vuole un bagno!",
@@ -207,7 +211,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Hai vinto!", "Hai perso...",
     "%s manda %s", "Vai, %s!", "PALESTRE", "MEDAGLIE %u/8", "ALLENATORE", "VELOCITA +%u", "tocca: cambia avatar", "%u in totale", "NORMALE", "DIFFICILE", "SCELTI %u/%u", "LOTTA", "BLOCCATO", "POKEMON", "%s sconfitto!", "NUOVA MEDAGLIA!", "VOL %u", "BOX %u/%u", "scambia con %s: scegli", "BOX", "RIPORTA", "solo con un uovo", "LOTTA LAN", "CREA", "ENTRA", "ricerca...", "pronto!", "versione diversa", "crea o entra", "rivale: %u mons", "il rivale se n' e andato", "in attesa del rivale...", "ANCORA", "FUGGI", "da quale regione viene l uovo", "%s +%u", "non puo allenarsi oltre", "SCEGLI LA REGIONE", "RITIRARE", "Ritirarla adesso?", "il prossimo evolve un giorno dopo", "evolve un giorno dopo",
    "MANCA PACK", "LIBERA", "via per sempre", "AL GRUPPO", "non entrera nel gruppo",
-   "CASUALE", "QUALE POKEMON?", "numero inesistente", "non puo nascere", "non ha sprite", },
+   "CASUALE", "QUALE POKEMON?", "numero inesistente", "non puo nascere", "non ha sprite",
+   "AGGIORNA", "Cerca versione", "Imposta WiFi", "WiFi non impostato", "Cerco le reti...", "Dal telefono, entra in questo WiFi:", "password", "Poi scegli il tuo WiFi nella pagina che si apre, o vai su 192.168.4.1", "Connessione...", "Controllo...", "Hai l'ultima versione", "Nuova versione: %s", "Installa", "Installazione... %u%%", "non spegnerlo", "Fatto! Riavvio...", "Connessione fallita. Controlla la password", "Sito non raggiungibile. Riprova piu tardi", "Download fallito. Non e cambiato nulla", "Caricalo o collegalo prima", },
   // ---------------- PT ----------------
   {
     "Evoluindo!", "Nham nham!", "Ele gosta!", "Esta com fome!", "Precisa de banho!",
@@ -247,7 +252,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Ganhaste!", "Perdeste...",
     "%s envia %s", "Vai, %s!", "GINASIOS", "MEDALHAS %u/8", "TREINADOR", "VELOCIDADE +%u", "toca: mudar avatar", "%u no total", "NORMAL", "DIFICIL", "ESCOLHIDOS %u/%u", "LUTAR", "BLOQUEADO", "POKEMON", "%s derrotado!", "NOVA MEDALHA!", "VOL %u", "CAIXA %u/%u", "trocar com %s: escolhe", "CAIXA", "TRAZER", "so com um ovo", "COMBATE LAN", "CRIAR", "ENTRAR", "a procurar...", "pronto!", "versao diferente", "criar ou entrar", "rival: %u mons", "o rival saiu", "a esperar pelo rival...", "OUTRA VEZ", "FUGIR", "de que regiao vem o ovo", "%s +%u", "ja nao pode treinar mais", "ESCOLHE A REGIAO", "REFORMAR", "Reformar agora?", "o proximo evolui um dia depois", "evolui um dia depois",
    "FALTA PACK", "SOLTAR", "vai para sempre", "A EQUIPA", "nao entrara na equipa",
-   "ACASO", "QUAL POKEMON?", "numero inexistente", "nao pode nascer", "nao tem sprite", },
+   "ACASO", "QUAL POKEMON?", "numero inexistente", "nao pode nascer", "nao tem sprite",
+   "ATUALIZAR", "Procurar versao", "Configurar WiFi", "WiFi por configurar", "A procurar redes...", "No telemovel, liga a este WiFi:", "senha", "Depois escolhe o teu WiFi na pagina que abre, ou vai a 192.168.4.1", "A ligar...", "A verificar...", "Tens a ultima versao", "Versao nova: %s", "Instalar", "A instalar... %u%%", "nao o desligues", "Pronto! A reiniciar...", "Nao foi possivel ligar. Ve a senha do WiFi", "Site inacessivel. Tenta mais tarde", "Falhou a transferencia. Nada mudou", "Carrega-o ou liga-o primeiro", },
 };
 
 // Nombres de medalla en sus tres longitudes [idioma][medalla].

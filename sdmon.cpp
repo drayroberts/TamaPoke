@@ -155,7 +155,8 @@ void sdScanRegionArt(bool verbose) {
 
 bool sdBegin() {
   SD_MMC.setPins(SDMMC_CLK, SDMMC_CMD, SDMMC_DATA);
-  sdReady = SD_MMC.begin("/sdcard", true /* modo 1-bit */, true /* formatea si no monta */);
+  sdReady = SD_MMC.begin("/sdcard", true /* modo 1-bit */,
+                         false /* NEVER format on a failed mount: see SDFORMAT */);
   if (sdReady) {
     Serial.printf("SD montada: %llu MB\n", SD_MMC.cardSize() / (1024ULL * 1024ULL));
     SD_MMC.mkdir("/mons");
@@ -247,6 +248,16 @@ void SdMon::unload() {
 // ---------------------------------------------------------------------------
 
 bool sdSerialCommand(const String &line) {
+  // Formatting used to happen by itself whenever a card did not mount, so one
+  // bad contact at boot could erase every sprite. Now it has to be asked for.
+  if (line == "SDFORMAT") {
+    if (sdReady) { Serial.println("the card is fine, not touching it"); return true; }
+    SD_MMC.end();
+    sdReady = SD_MMC.begin("/sdcard", true, true);
+    if (sdReady) SD_MMC.mkdir("/mons");
+    Serial.println(sdReady ? "DONE" : "ERR");
+    return true;
+  }
   if (line.startsWith("PUT ")) {
     int sp = line.lastIndexOf(' ');
     String path = line.substring(4, sp);
