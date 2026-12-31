@@ -14,6 +14,10 @@ public:
   void setMaxCoordinates(int, int) {}
   void setMirrorXY(bool, bool) {}
   uint8_t getPoint(int16_t *x, int16_t *y, uint8_t) {
+    // The real read is an I2C transaction that takes a couple of milliseconds,
+    // so millis() has moved on by the time it returns. Free here, that hid a bug
+    // that closed screens the moment they were opened on a board.
+    for (uint32_t t = millis(); millis() - t < 2;) {}
     if (!g_touchDown) return 0;
     *x = g_touchX;
     *y = g_touchY;

@@ -37,7 +37,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "3.12.2"
+#define FW_VERSION "3.12.3"
 
 // The update check does its HTTPS handshake on the main loop, which is more than
 // the default 8 KB of stack is comfortable with.
@@ -875,7 +875,11 @@ void updateBrightness(uint32_t now) {
   if (pet.evolving() || pet.ceremony || pet.eating() || pet.showHeart()) {
     lastInteract = now;
   }
-  uint32_t idle = now - lastInteract;
+  // `now` was read at the top of loop(), and a touch handled since then is stamped
+  // LATER than it. Unsigned, that wraps to 49 days of idling: for one frame every
+  // tap dimmed the panel, and closed any screen that shuts itself when idle.
+  // Only that small overshoot counts as zero, so weeks of real idling still dim.
+  uint32_t idle = (lastInteract - now < 60000UL) ? 0 : now - lastInteract;
   dimStage = (idle > 300000) ? 2 : (idle > 90000) ? 1 : 0;
   uint8_t target = pet.sleeping ? 25 : (usbPresent() ? 180 : 145);
   if (dimStage == 1) target = pet.sleeping ? 10 : 60;
