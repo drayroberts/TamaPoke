@@ -37,7 +37,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "3.12.1"
+#define FW_VERSION "3.12.2"
 
 // The update check does its HTTPS handshake on the main loop, which is more than
 // the default 8 KB of stack is comfortable with.
@@ -2858,10 +2858,14 @@ void drawClockBtn(int x, int y, const char *l) {
 #define VOL_MINUS_X 146
 #define VOL_PLUS_X 276
 #define VOL_BTN_W 48
-#define OTAPILL_X 143
-#define OTAPILL_Y 396
-#define OTAPILL_W 180
-#define OTAPILL_H UI_TAP_MIN
+// OK and UPDATE side by side. UPDATE used to sit under OK at y 396, 8 px away and
+// against the bottom of the glass: on a real board taps there missed or landed on
+// OK, which closes the screen. Nothing you must tap goes below y 400.
+#define SETBTN_Y 338
+#define SETBTN_H 54
+#define SETBTN_W 154
+#define SETOK_X 69
+#define SETUPD_X 243
 static const char *const LANG_CODES[LANG_COUNT] = { "ES", "EN", "FR", "DE", "IT", "PT" };
 
 void renderClock() {
@@ -2935,10 +2939,10 @@ void renderClock() {
   gfx->setCursor(LANG_PILL_X + (LANG_PILL_W - (int)strlen(lp) * 12) / 2, LANG_PILL_Y + 8);
   gfx->print(lp);
 
-  gfx->fillRoundRect(133, 340, 200, 48, 14, UI_BAR_OK);
+  gfx->fillRoundRect(SETOK_X, SETBTN_Y, SETBTN_W, SETBTN_H, 14, UI_BAR_OK);
   gfx->setTextColor(UI_BG_DAY);
   gfx->setTextSize(3);
-  gfx->setCursor(CX - 18, 352);
+  gfx->setCursor(SETOK_X + SETBTN_W / 2 - 18, SETBTN_Y + 16);
   gfx->print("OK");
 
   gfx->setTextColor(UI_INK);
@@ -2946,16 +2950,16 @@ void renderClock() {
   gfx->setCursor(CX - (int)strlen(T(S_CLOCK_CANCEL)) * 3, 78);
   gfx->print(T(S_CLOCK_CANCEL));
 
-  // the running version, which is also the way in to the update screen
-  gfx->fillRoundRect(OTAPILL_X, OTAPILL_Y, OTAPILL_W, OTAPILL_H, 12, UI_WHITE);
-  gfx->drawRoundRect(OTAPILL_X, OTAPILL_Y, OTAPILL_W, OTAPILL_H, 12, UI_INK);
+  // the way in to the update screen, with the running version under both
+  gfx->fillRoundRect(SETUPD_X, SETBTN_Y, SETBTN_W, SETBTN_H, 14, UI_WHITE);
+  gfx->drawRoundRect(SETUPD_X, SETBTN_Y, SETBTN_W, SETBTN_H, 14, UI_INK);
   gfx->setTextSize(2);
-  gfx->setCursor(CX - (int)strlen(T(S_OTA_TITLE)) * 6, OTAPILL_Y + 8);
+  gfx->setCursor(SETUPD_X + (SETBTN_W - (int)strlen(T(S_OTA_TITLE)) * 12) / 2, SETBTN_Y + 20);
   gfx->print(T(S_OTA_TITLE));
   char ver[20];
   snprintf(ver, sizeof(ver), "TamaPoke v%s", FW_VERSION);
   gfx->setTextSize(1);
-  gfx->setCursor(CX - (int)strlen(ver) * 3, OTAPILL_Y + 29);
+  gfx->setCursor(CX - (int)strlen(ver) * 3, 410);
   gfx->print(ver);
   gfx->flush();
 }
@@ -2990,9 +2994,11 @@ void clockTap(int16_t x, int16_t y) {
       return;
     }
   }
-  if (y >= 340 && y <= 388 && x >= 133 && x <= 333) { applyClock(); return; }
-  if (y >= OTAPILL_Y && y <= OTAPILL_Y + OTAPILL_H &&
-      x >= OTAPILL_X && x <= OTAPILL_X + OTAPILL_W) { openOta(); sfxPlay(SFX_TAP); }
+  // Generous below, where fingers land low, and 20 px of nothing between them.
+  if (y >= SETBTN_Y - 4 && y <= SETBTN_Y + SETBTN_H + 30) {
+    if (x >= SETOK_X && x <= SETOK_X + SETBTN_W) { applyClock(); return; }
+    if (x >= SETUPD_X && x <= SETUPD_X + SETBTN_W) { openOta(); sfxPlay(SFX_TAP); }
+  }
 }
 
 // ---------- WiFi update screen ----------
@@ -3002,8 +3008,8 @@ void clockTap(int16_t x, int16_t y) {
 #define OTAB_X 103
 #define OTAB_W 260
 #define OTAB_H 48
-#define OTAB1_Y 292
-#define OTAB2_Y 350
+#define OTAB1_Y 276
+#define OTAB2_Y 336
 #define OTA_MIN_BATTERY 30
 
 enum : uint8_t { OTAB_NONE = 0, OTAB_CHECK, OTAB_SETUP, OTAB_INSTALL };
@@ -5116,11 +5122,11 @@ static int eggRegionTap(int16_t x, int16_t y) {
 // only the drawing leaves a gap. Nothing is applied until OK, and OK refuses a
 // number the egg cannot hold, with the reason already on screen.
 #define EGGPAD_X 98
-#define EGGPAD_Y 172
+#define EGGPAD_Y 156
 #define EGGPAD_W 90
-#define EGGPAD_H 54
+#define EGGPAD_H 50
 #define EGGRND_X 143
-#define EGGRND_Y 394
+#define EGGRND_Y 362
 #define EGGRND_W 180
 #define EGGRND_H UI_TAP_MIN
 
@@ -5137,10 +5143,10 @@ void renderEggPad() {
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(2);
-  gfx->setCursor(CX - (int)strlen(T(S_EGGPICK_TITLE)) * 6, 34);
+  gfx->setCursor(CX - (int)strlen(T(S_EGGPICK_TITLE)) * 6, 26);
   gfx->print(T(S_EGGPICK_TITLE));
   gfx->setTextSize(1);
-  gfx->setCursor(CX - (int)strlen(T(S_CLOCK_CANCEL)) * 3, 56);
+  gfx->setCursor(CX - (int)strlen(T(S_CLOCK_CANCEL)) * 3, 46);
   gfx->print(T(S_CLOCK_CANCEL));
 
   int16_t dex = (int16_t)atoi(eggPadBuf);
@@ -5150,12 +5156,12 @@ void renderEggPad() {
   // the number, with the creature beside it once it names one
   const uint8_t *th = (typed && st == EGGPICK_OK) ? thumbs.get(dex) : nullptr;
   int numX = th ? 200 : CX - 48;
-  if (th) drawThumb(th, 108, 66, 2, false);
+  if (th) drawThumb(th, 108, 52, 2, false);
   char l[24];
   snprintf(l, sizeof(l), "#%s", typed ? eggPadBuf : "___");
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(4);
-  gfx->setCursor(numX, 84);
+  gfx->setCursor(numX, 72);
   gfx->print(l);
 
   if (typed) {
@@ -5170,12 +5176,12 @@ void renderEggPad() {
       gfx->setTextColor(UI_BAR_BAD);
       int ts = strlen(m) <= 26 ? 2 : 1;
       gfx->setTextSize(ts);
-      gfx->setCursor(CX - (int)strlen(m) * 3 * ts, 148);
+      gfx->setCursor(CX - (int)strlen(m) * 3 * ts, 134);
       gfx->print(m);
     } else {
       gfx->setTextColor(st == EGGPICK_OK ? UI_INK : UI_BAR_BAD);
       gfx->setTextSize(2);
-      gfx->setCursor(CX - (int)strlen(msg) * 6, 148);
+      gfx->setCursor(CX - (int)strlen(msg) * 6, 134);
       gfx->print(msg);
     }
   }

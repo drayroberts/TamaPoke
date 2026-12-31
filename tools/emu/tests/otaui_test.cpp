@@ -32,13 +32,16 @@ static void shot(const char*n){
 int main(){
   setLang(LANG_EN); setup(); if(pet.awaitingStarter()) pet.chooseStarter(4);
   openClock(); shot("o1_settings");
-  int h=pet.lastSeenEpoch; onTap(233,365+0); ck(!clockOpen&&!otaOpen,"OK on the settings still just closes them"); (void)h;
-  openClock(); onTap(233,418); ck(otaOpen&&!clockOpen,"the version pill opens the update screen");
+  int h=pet.lastSeenEpoch; onTap(146,365); ck(!clockOpen&&!otaOpen,"OK on the settings still just closes them"); (void)h;
+  openClock(); onTap(320,365); ck(otaOpen&&!clockOpen,"UPDATE opens the update screen");
   ck(uiOtaButton(1)==0,"with no network the only offer is to set one up"); shot("o2_first");
   press(0); ck(otaState()==OTA_PORTAL,"which starts the hotspot"); shot("o3_portal");
   press(0); press(1); ck(otaState()==OTA_PORTAL,"no hidden buttons while it is up");
   g_emuOtaWifi=true; onSwipeV(-1); ck(!otaOpen&&otaState()==OTA_IDLE,"a swipe leaves and stops the radio");
-  openClock(); onTap(233,418); shot("o4_home"); press(0); ck(otaState()==OTA_CURRENT,"with a network the first button checks"); shot("o5_current");
+  // reported from a board: a tap meant for UPDATE closed the settings instead
+  { int wrong=0; for(int y=338;y<=420;y+=2) for(int x=245;x<=395;x+=5){ otaOpen=false; openClock(); onTap(x,y); if(!otaOpen) wrong++; } ck(wrong==0,"no tap on or just under UPDATE can close the settings"); otaOpen=false; }
+  { int y=0,x; for(int i=0;i<2;i++){ int q; uiOtaButtonAt(i,&x,&q); if(q>y) y=q; } ck(y<=370,"and its own buttons keep off the bottom edge"); }
+  openClock(); onTap(320,365); shot("o4_home"); press(0); ck(otaState()==OTA_CURRENT,"with a network the first button checks"); shot("o5_current");
   g_emuOta=OTA_READY; shot("o6_ready");
   g_emuUsb=false; g_emuBat=20; press(0); ck(otaState()==OTA_READY,"no install on a low battery"); shot("o7_low");
   g_emuUsb=true; press(0); ck(otaState()==OTA_DOWNLOAD,"plugged in, it goes ahead");
