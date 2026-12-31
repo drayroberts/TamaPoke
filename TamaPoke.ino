@@ -37,7 +37,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "3.12.0"
+#define FW_VERSION "3.12.1"
 
 // The update check does its HTTPS handshake on the main loop, which is more than
 // the default 8 KB of stack is comfortable with.
